@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Find multiple search terms</title>
+    <style>
+        .highlight {
+            padding: 1px 3px;
+            border-radius: 3px;
+            font-weight: 500;
+            color: #000;
+        }
+
+        .highlight-container {
+            font-family: monospace;
+            white-space: pre-wrap;
+            overflow-wrap: break-word;
+            border: 1px solid #ddd;
+            padding: 10px;
+            border-radius: 4px;
+            background-color: #fff;
+            line-height: 1.6;
+        }
+
+        .line-number {
+            color: gray;
+            font-weight: bold;
+            padding-right: 15px;
+            background-color: #f5f5f5;
+            display: inline-block;
+            vertical-align: top;
+            width: 30px;
+            text-align: right;
+            user-select: none;
+            margin-right: 8px;
+        }
+
+        .legend-container {
+            margin-bottom: 10px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .legend-item {
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 12px;
+            border: 1px solid rgba(0, 0, 0, 0.15);
+        }
+    </style>
+    <script src="js-funcs.js"></script>
+</head>
+<body style="font-family: Arial, Helvetica, sans-serif; font-size:12px">
+    <h1>Find multiple search terms</h1>
+    <p>Use this tool to find multiple search terms in the source content.</p>
+
+    <p>Content:</p>
+    <textarea id="inputText" rows="10" cols="100" placeholder="Enter your content here"></textarea>
+    <br>
+
+    <p>Search terms (one per line, max 10):</p>
+    <textarea id="searchTerms" rows="5" cols="40" placeholder="Enter your search terms here"></textarea>
+    <br>
+
+    <input type="checkbox" id="chkCase" />Run a case-sensitive search
+    <input type="checkbox" id="chkPartial" />Check for partial matches
+    <br><br>
+
+    <button type="button" id="btnSearch">Search</button>
+    <br>
+    <hr>
+
+    <p>Result area (Each search term is color-coded):</p>
+    <div id="legendArea" class="legend-container"></div>
+    <div id="divhighlightedText"></div>
+
+    <script>
+        const HIGHLIGHT_COLORS = [
+            "#fff176", // Yellow
+            "#81d4fa", // Light Blue
+            "#a5d6a7", // Light Green
+            "#ffcc80", // Light Orange
+            "#ce93d8", // Light Purple
+            "#80cbc4", // Teal
+            "#f48fb1", // Pink
+            "#c5e1a5", // Lime
+            "#9fa8da", // Indigo
+            "#bcaaa4"  // Warm Gray
+        ];
+
+        function safeEscapeRegExp(str) {
+            if (typeof escapeRegExp === "function") {
+                return escapeRegExp(str);
+            }
+            return str.replace(/[.*+?^$\-${}()|[\]\\]/g, "\\$&");
+        }
+
+        function safeSortByLengthDesc(arr) {
+            if (typeof sortByStrLength === "function") {
+                return sortByStrLength([...arr]);
+            }
+            return [...arr].sort((a, b) => b.length - a.length);
+        }
+
+        function highlightSearchTerms() {
+            const chkCase = document.getElementById("chkCase").checked;
+            const chkPartial = document.getElementById("chkPartial").checked;
+            const rawInput = document.getElementById("inputText").value;
+            const highlightedTextElement = document.getElementById("divhighlightedText");
+            const legendArea = document.getElementById("legendArea");
+
+            let processedText = replaceAngleBrackets(rawInput);
+
+            const rawTerms = document.getElementById("searchTerms").value
+                .split(/\r?\n/)
+                .map(t => t.trim())
+                .filter(t => t.length > 0);
+
+            const uniqueTerms = [];
+            const seen = new Set();
+            for (const t of rawTerms) {
+                const key = chkCase ? t : t.toLowerCase();
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    uniqueTerms.push(t);
+                }
+            }
+
+            const termColorMap = new Map();
+            uniqueTerms.forEach((term, index) => {
+                const color = HIGHLIGHT_COLORS[index % HIGHLIGHT_COLORS.length];
+                termColorMap.set(term, color);
+            });
+
+            legendArea.innerHTML = "";
+            uniqueTerms.forEach((term) => {
+                const badge = document.createElement("span");
+                badge.className = "legend-item";
+                badge.style.backgroundColor = termColorMap.get(term);
+                badge.textContent = term;
+                legendArea.appendChild(badge);
+            });
+
+            const sortedTerms = safeSortByLengthDesc(uniqueTerms);
+            const tokenReplacements = [];
+
+            for (const term of sortedTerms) {
+                const color = termColorMap.get(term);
+                const htmlSafeTerm = term.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                let pattern = safeEscapeRegExp(htmlSafeTerm);
+
+                if (!chkPartial) {
+                    pattern = `\\b${pattern}\\b`;
+                }
+
+                const flags = chkCase ? "g" : "gi";
+                const regex = new RegExp(pattern, flags);
+
+                processedText = processedText.replace(regex, (match) => {
+                    const tokenIndex = tokenReplacements.length;
+                    tokenReplacements.push(
+                        `<span class="highlight" style="background-color: ${color};">${match}</span>`
+                    );
+                    return `\uE000${tokenIndex}\uE001`;
+                });
+            }
+
+            processedText = processedText.replace(/\uE000(\d+)\uE001/g, (_, idx) => {
+                return tokenReplacements[Number(idx)];
+            });
+
+            highlightedTextElement.innerHTML = "";
+            const lines = processedText.split(/\r?\n|<br>/);
+
+            lines.forEach((line, i) => {
+                const lineNumEl = document.createElement("span");
+                lineNumEl.className = "line-number";
+                lineNumEl.textContent = i + 1;
+
+                const contentEl = document.createElement("span");
+                contentEl.className = "line-content";
+                contentEl.innerHTML = line;
+
+                const lineContainer = document.createElement("div");
+                lineContainer.appendChild(lineNumEl);
+                lineContainer.appendChild(contentEl);
+
+                highlightedTextElement.appendChild(lineContainer);
+            });
+
+            highlightedTextElement.classList.add("highlight-container");
+        }
+
+        function replaceAngleBrackets(text) {
+            let tt = text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+            tt = tt.replace(/(?:\r\n|\r|\n)/g, "<br>");
+            return tt;
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            const btn = document.getElementById("btnSearch");
+            if (btn) {
+                btn.addEventListener("click", highlightSearchTerms);
+            }
+        });
+    </script>
+</body>
+</html>
