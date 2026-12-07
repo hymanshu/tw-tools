@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Token Count Reducer</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            margin: 24px auto;
+            max-width: 860px;
+            padding: 0 16px;
+            color: #1f2937;
+            line-height: 1.5;
+        }
+        h1 { text-align: center; margin-bottom: 6px; }
+        .subtitle { text-align: center; color: #6b7280; font-size: 0.95rem; margin-top: 0; margin-bottom: 24px; }
+        label { font-weight: 600; display: block; margin-bottom: 6px; }
+        textarea {
+            width: 100%;
+            height: 170px;
+            padding: 12px;
+            box-sizing: border-box;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.9rem;
+            margin-bottom: 12px;
+            resize: vertical;
+        }
+        .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .ai-bar {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-top: 12px;
+            padding: 10px 12px;
+            background: #f9fafb;
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
+        }
+        input[type="password"], input[type="text"] {
+            padding: 9px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            min-width: 220px;
+            background: #fff;
+            color: #1f2937;
+        }
+        select {
+            padding: 9px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            background: #fff;
+            color: #1f2937;
+            cursor: pointer;
+        }
+        button {
+            padding: 10px 18px;
+            cursor: pointer;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 0.95rem;
+            background-color: #2563eb;
+            color: white;
+        }
+        button:hover:not(:disabled) { background-color: #1d4ed8; }
+        button:disabled { opacity: 0.6; cursor: not-allowed; }
+        button.secondary { background-color: #e5e7eb; color: #1f2937; }
+        button.secondary:hover:not(:disabled) { background-color: #d1d5db; }
+        button.danger { background-color: #fee2e2; color: #991b1b; }
+        button.danger:hover:not(:disabled) { background-color: #fecaca; }
+        button.ai-btn { background-color: #0f766e; color: white; }
+        button.ai-btn:hover:not(:disabled) { background-color: #115e59; }
+        .file-label {
+            display: inline-block;
+            padding: 9px 14px;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            background-color: #f3f4f6;
+            border: 1px solid #d1d5db;
+            color: #1f2937;
+            cursor: pointer;
+            margin: 0;
+        }
+        .file-label:hover { background-color: #e5e7eb; }
+        #fileInput { display: none; }
+        .file-name { font-size: 0.85rem; color: #4b5563; }
+        .stats-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 20px;
+            padding: 12px 14px;
+            background: #f3f4f6;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .diag-note {
+            margin-top: 8px;
+            font-size: 0.85rem;
+            color: #4b5563;
+        }
+        .token-summary { margin-top: 10px; margin-bottom: 10px; font-size: 0.95rem; color: #111827; }
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-weight: 700;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            background: #dbeafe;
+            color: #1e40af;
+        }
+        .badge.aggressive {
+            background: #fef3c7;
+            color: #92400e;
+        }
+        .badge.bpe {
+            background: #dcfce7;
+            color: #166534;
+        }
+        .savings { font-weight: 700; color: #059669; }
+        .result {
+            margin-top: 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            padding: 14px;
+            background: #fafafa;
+        }
+        .result-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Prompt Token Reducer</h1>
+    <p class="subtitle">Generic zero-AI compression with optional AI refinement.</p>
+
+    <label for="inputPrompt">Enter your text, JSON, or code prompt:</label>
+    <textarea id="inputPrompt" placeholder="Paste content here..."></textarea>
+
+    <div class="actions">
+        <select id="compressionMode" aria-label="Compression Mode">
+            <option value="safe">Mode: Safe (Balanced)</option>
+            <option value="aggressive" selected>Mode: Aggressive (Max Savings)</option>
+        </select>
+        <button onclick="reduceTokenCount()">Compress &amp; Reduce Tokens</button>
+        <label class="file-label" for="fileInput">Load .txt / .md File</label>
+        <input type="file" id="fileInput" accept=".txt,.md,text/plain,text/markdown" onchange="loadFile(event)">
+        <button class="danger" onclick="clearAll()">Clear</button>
+        <span class="file-name" id="fileNameLabel"></span>
+    </div>
+
+    <div class="ai-bar">
+        <input type="password" id="geminiApiKey" placeholder="Optional Gemini API key (session only)" autocomplete="off">
+        <select id="aiModel" aria-label="Gemini Model">
+            <option value="gemini-4-hydrogen" selected>gemini-4-hydrogen</option>
+            <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+        </select>
+        <button type="button" class="ai-btn" id="aiCompressBtn" onclick="compressWithAIOption()">Compress With AI (Optional)</button>
+    </div>
+
+    <div class="stats-bar" id="statsBar" style="display: none;">
+        <div>
+            Detected Type: <span class="badge" id="detectedType">PROSE</span>
+            <span class="badge aggressive" id="activeModeBadge">AGGRESSIVE</span>
+            <span class="badge bpe" id="tokenizerBadge">HEURISTIC FALLBACK</span>
+        </div>
+        <div><span class="savings" id="savingsInfo">0 saved, 0%</span></div>
+    </div>
+
+    <div class="diag-note" id="diagNote" style="display: none;"></div>
+
+    <p class="token-summary" id="tokenSummary">Original Token Count: 0 | Reduced Token Count: 0</p>
+
+    <div class="result" id="outputResult">
+        <div class="result-header">
+            <label for="outputTextarea" style="margin: 0; font-size: 1.05rem;">Compressed Agent-Ready Output:</label>
+            <button class="secondary" id="copyBtn" onclick="copyOutput()" style="padding: 6px 12px; font-size: 0.85rem; display: none;">Copy Output</button>
+        </div>
+        <textarea id="outputTextarea" readonly placeholder="Reduced text will appear here..."></textarea>
+    </div>
+
+    <script>
+        const PROTECTED_WORDS = new Set([
+            "not", "no", "never", "neither", "nor", "none", "nothing", "nowhere",
+            "cannot", "can't", "won't", "don't", "doesn't", "didn't", "isn't",
+            "aren't", "wasn't", "weren't", "haven't", "hasn't", "hadn't",
+            "wouldn't", "couldn't", "shouldn't", "mustn't", "forbid", "forbidden",
+            "prohibit", "prohibited", "deny", "denied",
+            "if", "else", "elif", "then", "unless", "until", "only", "except",
+            "without", "must", "shall", "should", "need", "required", "mandatory",
+            "strictly", "exact", "always", "all", "any", "each", "every",
+            "before", "after"
+        ]);
+
+        const SHORTHAND_RULES = [
+            [/\bin the event that\b/gi, "if"],
+            [/\bdue to the fact that\b/gi, "because"],
+            [/\bfor the reason that\b/gi, "because"],
+            [/\bis able to\b/gi, "can"],
+            [/\bare able to\b/gi, "can"],
+            [/\bprior to\b/gi, "before"],
+            [/\bsubsequent to\b/gi, "after"],
+            [/\bin addition to\b/gi, "plus"],
+            [/\bwith respect to\b/gi, "re:"],
+            [/\bwith regard to\b/gi, "re:"],
+            [/\bin terms of\b/gi, "re:"],
+            [/\bbased on the\b/gi, "by"],
+            [/\bbased on\b/gi, "by"],
+            [/\bassigned to its\b/gi, "on"],
+            [/\bfor more information, see\b/gi, "ref:"],
+            [/\bfor example\b/gi, "e.g."],
+            [/\bthat is to say\b/gi, "i.e."],
+            [/\bas soon as possible\b/gi, "ASAP"],
+            [/\bin order to\b/gi, "to"],
+            [/\bplease note that\b/gi, ""],
+            [/\bit is important to (?:note|remember|understand) that\b/gi, ""],
+            [/\bmake sure (?:that |to )?\b/gi, ""],
+            [/\byou (?:will )?need to\b/gi, ""],
+            [/\bfeel free to\b/gi, ""],
+            [/\bas mentioned (?:above|earlier|previously)\b/gi, ""],
+            [/\bat the end of the day\b/gi, ""],
+            [/\bkindly\b/gi, ""],
+            [/\bbasically\b/gi, ""],
+            [/\bactually\b/gi, ""]
+        ];
+
+        const SAFE_DROPPABLE_WORDS = new Set([
+            "a", "an", "the", "that", "which", "really", "very", "quite",
+            "just", "simply", "merely", "honestly", "literally", "please", "currently"
+        ]);
+
+        const AGGRESSIVE_DROPPABLE_WORDS = new Set([
+            ...SAFE_DROPPABLE_WORDS,
+            "of", "to", "in", "on", "for", "with", "by", "as", "at", "from",
+            "into", "upon", "about", "through", "during", "between",
+            "and", "or", "but", "so", "than", "such",
+            "this", "these", "those", "their", "its", "our", "your", "his", "her",
+            "is", "are", "was", "were", "be", "been", "being", "has", "have", "had",
+            "whose", "whom", "who", "where", "when", "while", "how"
+        ]);
+
+        const CODE_KEYWORDS = new Set([
+            "function", "return", "const", "let", "var", "if", "else", "elif",
+            "for", "while", "do", "switch", "case", "break", "continue", "class",
+            "def", "async", "await", "import", "from", "export", "default", "try",
+            "catch", "finally", "throw", "raise", "true", "false", "null", "none",
+            "undefined", "new", "this", "self", "super", "public", "private",
+            "protected", "static", "void", "int", "float", "string", "boolean",
+            "append", "push", "length", "filter", "map", "reduce", "forEach",
+            "print", "console", "log", "fetch", "json", "Object", "Array", "Promise"
+        ]);
+
+        let bpeCountFn = null;
+
+        function heuristicTokenCount(text) {
+            if (!text) return 0;
+            const matches = text.match(/ ?[A-Za-z_]{1,6}| ?[0-9]{1,3}| ?[^\w\s]+|\n+/g);
+            return matches ? matches.length : 0;
+        }
+
+        function countTokens(text) {
+            if (!text) return 0;
+            if (typeof bpeCountFn === "function") {
+                try {
+                    return bpeCountFn(text);
+                } catch (_) {
+                    return heuristicTokenCount(text);
+                }
+            }
+            return heuristicTokenCount(text);
+        }
+
+        function detectType(text) {
+            const stripped = text.trim();
+            if (!stripped) return "prose";
+
+            if (stripped.startsWith("{") || stripped.startsWith("[")) {
+                try {
+                    JSON.parse(stripped);
+                    return "json";
+                } catch (_) {}
+            }
+
+            const codeSignals = [
+                /^\s*(?:def |class |import |from .+ import |async def )/,
+                /^\s*(?:const |let |var |function |export |public |private |#include\b)/,
+                /[;{}]\s*$/,
+                /=>|==|!=|<=|>=/,
+                /^\s*\/\/|^\s*\/\*/
+            ];
+
+            const lines = stripped.split(/\r?\n/).slice(0, 50);
+            let hits = 0;
+            for (const line of lines) {
+                if (codeSignals.some((re) => re.test(line))) hits++;
+            }
+            if (lines.length > 0 && hits / lines.length >= 0.25) return "code";
+
+            return "prose";
+        }
+
+        function compressJson(text) {
+            const data = JSON.parse(text.trim());
+            const compactJson = JSON.stringify(data);
+
+            if (Array.isArray(data) && data.length >= 2 && data.every((r) => r && typeof r === "object" && !Array.isArray(r))) {
+                const keys = Object.keys(data[0]);
+                const sameKeys = keys.length > 0 && data.every((r) => {
+                    const rk = Object.keys(r);
+                    return rk.length === keys.length && rk.every((k, i) => k === keys[i]);
+                });
+                const scalarOnly = sameKeys && data.every((r) =>
+                    keys.every((k) => r[k] === null || typeof r[k] !== "object")
+                );
+
+                if (scalarOnly) {
+                    const header = keys.join("|");
+                    const rows = data.map((r) => keys.map((k) => (r[k] === null ? "" : String(r[k]))).join("|"));
+                    const tableRepr = [header, ...rows].join("\n");
+                    if (countTokens(tableRepr) < countTokens(compactJson)) return tableRepr;
+                }
+            }
+            return compactJson;
+        }
+
+        function isPythonCode(text) {
+            const pySignals = [
+                /^\s*(?:def |class |from .+ import |async def )/,
+                /^\s*if __name__\s*==\s*['"]__main__['"]\s*:/,
+                /^\s*@\w+/
+            ];
+            return text.split(/\r?\n/).slice(0, 40).some((line) => pySignals.some((re) => re.test(line)));
+        }
+
+        function compressCode(text, mode) {
+            const isPy = isPythonCode(text);
+            const minIdLen = mode === "aggressive" ? 4 : 7;
+
+            const stringVault = [];
+            const tokenRegex = isPy
+                ? /("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(#[^\r\n]*)/g
+                : /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(\/\*[\s\S]*?\*\/|\/\/[^\r\n]*)/g;
+
+            let working = text.replace(tokenRegex, (match, strLiteral) => {
+                if (strLiteral) {
+                    const key = `__STR${stringVault.length}__`;
+                    stringVault.push(strLiteral);
+                    return key;
+                }
+                return "";
+            });
+
+            const idCounts = new Map();
+            const idRegex = new RegExp(`\\b[A-Za-z_][A-Za-z0-9_]{${minIdLen - 1},}\\b`, "g");
+            const idMatches = working.match(idRegex) || [];
+            for (const id of idMatches) {
+                if (!id.startsWith("__STR") && !CODE_KEYWORDS.has(id) && !CODE_KEYWORDS.has(id.toLowerCase())) {
+                    idCounts.set(id, (idCounts.get(id) || 0) + 1);
+                }
+            }
+
+            let aliasIdx = 0;
+            for (const [id, count] of idCounts.entries()) {
+                if (count >= 2) {
+                    const shortName = `v${aliasIdx++}`;
+                    working = working.replace(new RegExp(`\\b${id}\\b`, "g"), shortName);
+                }
+            }
+
+            const lines = working.split(/\r?\n/);
+            const cleaned = [];
+
+            for (const rawLine of lines) {
+                const trimmed = rawLine.trim();
+                if (!trimmed) continue;
+
+                const leadingSpaces = rawLine.length - rawLine.replace(/^ +/, "").length;
+                const indent = leadingSpaces > 0 ? " ".repeat(Math.max(1, Math.round(leadingSpaces / 4))) : "";
+
+                const packed = trimmed
+                    .replace(/\s*([=+\-*/%<>!&|^~?:;,()[\]{}])\s*/g, "$1")
+                    .replace(/\s{2,}/g, " ");
+
+                cleaned.push(indent + packed);
+            }
+
+            let result = cleaned.join("\n");
+
+            if (!isPy) {
+                result = result
+                    .replace(/\n\s*/g, " ")
+                    .replace(/\s*([{};])\s*/g, "$1")
+                    .trim();
+            }
+
+            stringVault.forEach((str, idx) => {
+                result = result.split(`__STR${idx}__`).join(str);
+            });
+
+            return result.trim();
+        }
+
+        function applyPhraseAliases(bodyText, minWords = 5, minCount = 2) {
+            const phraseStats = new Map();
+            const segments = bodyText.split(/([.;:\n|]+)/);
+
+            for (const seg of segments) {
+                if (/^[.;:\n|]+$/.test(seg)) continue;
+                const words = seg.trim().split(/\s+/).filter(Boolean);
+                if (words.length < minWords) continue;
+
+                for (let i = 0; i <= words.length - minWords; i++) {
+                    const maxLen = Math.min(words.length - i, 8);
+                    for (let len = minWords; len <= maxLen; len++) {
+                        const slice = words.slice(i, i + len);
+                        if (slice.some((w) => /^(?:p\d+|w\d+)$/.test(w) || PROTECTED_WORDS.has(w.toLowerCase()))) {
+                            continue;
+                        }
+                        const exact = slice.join(" ");
+                        const norm = exact.toLowerCase();
+                        const existing = phraseStats.get(norm);
+                        if (existing) {
+                            existing.count += 1;
+                        } else {
+                            phraseStats.set(norm, { exact, count: 1, wordCount: len });
+                        }
+                    }
+                }
+            }
+
+            const ranked = Array.from(phraseStats.values())
+                .filter((info) => info.count >= minCount)
+                .sort((a, b) => (b.wordCount * b.count) - (a.wordCount * a.count));
+
+            let body = bodyText;
+            const legend = [];
+            let skipped = 0;
+            let pIdx = 0;
+
+            for (const info of ranked) {
+                const escaped = info.exact.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+                const pattern = new RegExp(`(?<!\\S)${escaped}(?!\\S)`, "g");
+                const matches = body.match(pattern);
+                if (!matches || matches.length < minCount) continue;
+
+                const tag = `p${pIdx}`;
+                const nextLegend = [...legend, `${tag}=${info.exact}`];
+                const nextBody = body.replace(pattern, tag);
+                const fullCandidate = `PHRASES:${nextLegend.join("|")}\n${nextBody}`;
+                const currentFull = legend.length > 0 ? `PHRASES:${legend.join("|")}\n${body}` : body;
+
+                if (countTokens(fullCandidate) < countTokens(currentFull)) {
+                    legend.push(`${tag}=${info.exact}`);
+                    body = nextBody;
+                    pIdx++;
+                } else {
+                    skipped++;
+                }
+            }
+
+            return {
+                header: legend.length > 0 ? `PHRASES:${legend.join("|")}` : "",
+                body,
+                applied: legend.length,
+                skipped
+            };
+        }
+
+        function applyWordAliases(bodyText, minWordLen, minCount = 2) {
+            const wordFreq = new Map();
+            const candRegex = new RegExp(`\\b[a-z]{${minWordLen},}\\b`, "g");
+            const matches = bodyText.match(candRegex) || [];
+            for (const w of matches) {
+                if (PROTECTED_WORDS.has(w) || /^(?:p|w)\d+$/.test(w)) continue;
+                wordFreq.set(w, (wordFreq.get(w) || 0) + 1);
+            }
+
+            const ranked = Array.from(wordFreq.entries())
+                .filter(([, count]) => count >= minCount)
+                .sort((a, b) => (b[0].length * b[1]) - (a[0].length * a[1]));
+
+            let body = bodyText;
+            const legend = [];
+            let skipped = 0;
+            let wIdx = 0;
+
+            for (const [word] of ranked) {
+                const pattern = new RegExp(`\\b${word}\\b`, "g");
+                const countNow = (body.match(pattern) || []).length;
+                if (countNow < minCount) continue;
+
+                const tag = `w${wIdx}`;
+                const nextLegend = [...legend, `${tag}=${word}`];
+                const nextBody = body.replace(pattern, tag);
+                const fullCandidate = `MAP:${nextLegend.join("|")}\n${nextBody}`;
+                const currentFull = legend.length > 0 ? `MAP:${legend.join("|")}\n${body}` : body;
+
+                if (countTokens(fullCandidate) < countTokens(currentFull)) {
+                    legend.push(`${tag}=${word}`);
+                    body = nextBody;
+                    wIdx++;
+                } else {
+                    skipped++;
+                }
+            }
+
+            return {
+                header: legend.length > 0 ? `MAP:${legend.join("|")}` : "",
+                body,
+                applied: legend.length,
+                skipped
+            };
+        }
+
+        function compressProse(text, mode) {
+            const isAggressive = mode === "aggressive";
+            const droppableSet = isAggressive ? AGGRESSIVE_DROPPABLE_WORDS : SAFE_DROPPABLE_WORDS;
+
+            const vault = new Map();
+            let counter = 0;
+
+            const stash = (value) => {
+                const key = `ZXPRT${counter++}XZ`;
+                vault.set(key, value);
+                return key;
+            };
+
+            let working = text.replace(
+                /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|https?:\/\/\S+|\b\d+(?:[.,:/-]\d+)*%?\b|\b[a-zA-Z]+n't\b|\b[a-zA-Z]+(?:-[a-zA-Z0-9]+)+\b/g,
+                (m) => stash(m)
+            );
+
+            working = working.replace(/\b[a-zA-Z']+\b/g, (word) => {
+                return PROTECTED_WORDS.has(word.toLowerCase()) ? stash(word) : word;
+            });
+
+            for (const [pattern, replacement] of SHORTHAND_RULES) {
+                working = working.replace(pattern, replacement);
+            }
+
+            working = working.replace(/\b[a-zA-Z]+\b/g, (word) => {
+                return droppableSet.has(word.toLowerCase()) ? "" : word;
+            });
+
+            working = working
+                .replace(/\n[ \t]+[-*•]\s+/g, " | ")
+                .replace(/\n[-*•]\s+/g, "; ");
+
+            if (isAggressive) {
+                working = working
+                    .replace(/\.\s+(?=[A-Z0-9])/g, "; ")
+                    .replace(/\n+(?=\d+\.\s)/g, "; ")
+                    .replace(/:\s*\n+/g, ": ")
+                    .replace(/\n+/g, "; ");
+            }
+
+            working = working
+                .replace(/[ \t]+/g, " ")
+                .replace(/ *\n */g, "\n")
+                .replace(/\n{2,}/g, "\n")
+                .replace(/\s+([,.;:!?|])/g, "$1")
+                .replace(/;\s*;+/g, ";")
+                .replace(/\|\s+/g, "|")
+                .replace(/^[;|\s]+|[.;\s]+$/g, "");
+
+            const sortedKeys = Array.from(vault.keys()).sort((a, b) => b.length - a.length);
+            for (const key of sortedKeys) {
+                working = working.split(key).join(vault.get(key));
+            }
+
+            working = working
+                .replace(/(^|[\s([{-])-\s+([A-Za-z0-9])/g, "$1$2")
+                .replace(/([A-Za-z0-9])\s+-([\s)\]}.,;:|!?]|$)/g, "$1$2")
+                .replace(/[ \t]{2,}/g, " ")
+                .trim();
+
+            const phraseRes = applyPhraseAliases(working, 5, 2);
+            const wordRes = applyWordAliases(phraseRes.body, isAggressive ? 5 : 7, 2);
+
+            const headers = [phraseRes.header, wordRes.header].filter(Boolean);
+            const finalText = headers.length > 0 ? `${headers.join("\n")}\n${wordRes.body}` : wordRes.body;
+
+            return {
+                text: finalText,
+                diag: `Phrase vars: ${phraseRes.applied} kept (${phraseRes.skipped} skipped) | Word vars: ${wordRes.applied} kept (${wordRes.skipped} skipped)`
+            };
+        }
+
+        function renderStats(origTokens, finalTokens, textType, modeLabel, diagText) {
+            const saved = Math.max(0, origTokens - finalTokens);
+            const pct = origTokens > 0 ? ((saved / origTokens) * 100).toFixed(1) : "0.0";
+
+            document.getElementById("detectedType").textContent = textType;
+            const modeBadge = document.getElementById("activeModeBadge");
+            modeBadge.textContent = modeLabel;
+            modeBadge.className = modeLabel.includes("AGGRESSIVE") || modeLabel.includes("AI") ? "badge aggressive" : "badge";
+
+            document.getElementById("tokenizerBadge").textContent =
+                typeof bpeCountFn === "function" ? "BPE: GPT-TOKENIZER" : "HEURISTIC FALLBACK";
+
+            document.getElementById("savingsInfo").textContent = `${saved} tokens saved (${pct}%)`;
+            document.getElementById("statsBar").style.display = "flex";
+
+            const diagEl = document.getElementById("diagNote");
+            if (diagText) {
+                diagEl.textContent = diagText;
+                diagEl.style.display = "block";
+            } else {
+                diagEl.style.display = "none";
+            }
+
+            document.getElementById("tokenSummary").innerHTML =
+                `<strong>Original Token Count:</strong> ${origTokens} &nbsp;|&nbsp; <strong>Reduced Token Count:</strong> ${finalTokens}`;
+        }
+
+        function reduceTokenCount() {
+            const inputPrompt = document.getElementById("inputPrompt").value;
+            if (!inputPrompt.trim()) return;
+
+            const mode = document.getElementById("compressionMode").value;
+            const origTokens = countTokens(inputPrompt);
+            const textType = detectType(inputPrompt);
+
+            let candidate = inputPrompt;
+            let diagText = "";
+
+            if (textType === "json") {
+                candidate = compressJson(inputPrompt);
+            } else if (textType === "code") {
+                candidate = compressCode(inputPrompt, mode);
+            } else {
+                const proseRes = compressProse(inputPrompt, mode);
+                candidate = proseRes.text;
+                diagText = proseRes.diag;
+            }
+
+            let finalTokens = countTokens(candidate);
+            if (finalTokens >= origTokens) {
+                candidate = inputPrompt;
+                finalTokens = origTokens;
+            }
+
+            renderStats(origTokens, finalTokens, textType, mode.toUpperCase(), diagText);
+            document.getElementById("outputTextarea").value = candidate;
+            document.getElementById("copyBtn").style.display = "inline-block";
+        }
+
+        async function compressWithAIOption() {
+            const inputPrompt = document.getElementById("inputPrompt").value;
+            if (!inputPrompt.trim()) return;
+
+            const apiKey = document.getElementById("geminiApiKey").value.trim();
+            if (!apiKey) {
+                alert("Enter a Gemini API key first to run optional AI compression.");
+                return;
+            }
+
+            const model = document.getElementById("aiModel").value;
+            const btn = document.getElementById("aiCompressBtn");
+            const origTokens = countTokens(inputPrompt);
+            const currentOutput = document.getElementById("outputTextarea").value;
+            const baseText = currentOutput.trim() ? currentOutput : inputPrompt;
+            const baseTokens = countTokens(baseText);
+            const textType = detectType(inputPrompt);
+
+            btn.disabled = true;
+            btn.textContent = "Compressing...";
+
+            try {
+                const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                const systemInstruction =
+                    "Compress the provided text to minimize token count while keeping 100% of facts, numbers, ports, IDs, URLs, constraints, negations, and technical terms intact. Return only the compressed text with no commentary.";
+
+                const res = await fetch(endpoint, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        systemInstruction: { parts: [{ text: systemInstruction }] },
+                        contents: [{ parts: [{ text: baseText }] }],
+                        generationConfig: { temperature: 0.1 }
+                    })
+                });
+
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
+
+                const data = await res.json();
+                const aiText = (data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
+                const aiTokens = countTokens(aiText);
+
+                if (aiText && aiTokens < baseTokens && aiTokens < origTokens) {
+                    document.getElementById("outputTextarea").value = aiText;
+                    document.getElementById("copyBtn").style.display = "inline-block";
+                    renderStats(
+                        origTokens,
+                        aiTokens,
+                        textType,
+                        `AI (${model})`,
+                        `Net BPE check passed: ${aiTokens} tokens (< ${baseTokens} baseline, ${origTokens} original). Note: API request/response tokens are separate.`
+                    );
+                } else {
+                    renderStats(
+                        origTokens,
+                        baseTokens,
+                        textType,
+                        `AI (${model}) SKIPPED`,
+                        `Net BPE check rejected AI output (${aiTokens || 0} tokens vs. ${baseTokens} baseline); kept existing output.`
+                    );
+                }
+            } catch (err) {
+                renderStats(
+                    origTokens,
+                    baseTokens,
+                    textType,
+                    "AI ERROR",
+                    `Optional AI call failed (${err.message}); kept deterministic output.`
+                );
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "Compress With AI (Optional)";
+            }
+        }
+
+        function loadFile(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                document.getElementById("inputPrompt").value = e.target.result || "";
+                document.getElementById("fileNameLabel").textContent = `Loaded: ${file.name}`;
+                reduceTokenCount();
+            };
+            reader.readAsText(file);
+            event.target.value = "";
+        }
+
+        function clearAll() {
+            document.getElementById("inputPrompt").value = "";
+            document.getElementById("outputTextarea").value = "";
+            document.getElementById("fileNameLabel").textContent = "";
+            document.getElementById("statsBar").style.display = "none";
+            document.getElementById("diagNote").style.display = "none";
+            document.getElementById("copyBtn").style.display = "none";
+            document.getElementById("tokenSummary").innerHTML =
+                `<strong>Original Token Count:</strong> 0 &nbsp;|&nbsp; <strong>Reduced Token Count:</strong> 0`;
+        }
+
+        function copyOutput() {
+            const text = document.getElementById("outputTextarea").value;
+            navigator.clipboard.writeText(text).then(() => {
+                const btn = document.getElementById("copyBtn");
+                btn.textContent = "Copied!";
+                setTimeout(() => (btn.textContent = "Copy Output"), 1500);
+            });
+        }
+    </script>
+
+    <script type="module">
+        import { countTokens } from "https://esm.sh/gpt-tokenizer";
+        bpeCountFn = (text) => countTokens(text);
+        if (document.getElementById("inputPrompt").value.trim()) {
+            reduceTokenCount();
+        }
+    </script>
+</body>
+</html>
